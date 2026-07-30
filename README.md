@@ -33,6 +33,7 @@ Each new skill gets its own top-level folder under `skills/` — nothing shared 
 |---|---|
 | [`dfd-threat-model`](skills/dfd-threat-model/SKILL.md) | Generates a draft Data Flow Diagram (Yourdon-DeMarco notation) for security threat-modeling, from a codebase or set of microservices plus project docs. Produces an interactive HTML diagram and a portable Mermaid artifact meant to be committed alongside the scanned code. |
 | [`stride-questions`](skills/stride-questions/SKILL.md) | Takes a `dfd-threat-model` artifact plus the codebase it describes and generates a draft STRIDE-categorized question list with tentative, code-grounded answers — prep material for a live threat-modeling session, not a finished threat model. Composes directly with `dfd-threat-model`'s output. |
+| [`feature-security-review`](skills/feature-security-review/SKILL.md) | Reviews a feature spec/PRD for abuse cases (deliberate misuse) and misuse cases (unintended harm from normal usage) before code exists. Matches against a growing, shared `docs/security/abuse-case-library.yml` inventory, reuses what applies, and stages genuinely new patterns for human review before they become canonical — so review #10 benefits from everything found in reviews #1–9. |
 
 ## Adding a new skill
 

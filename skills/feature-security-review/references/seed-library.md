@@ -6,6 +6,8 @@ Use this to initialize `docs/security/abuse-case-library.yml` the first time thi
 - **OWASP API Security Top 10 (2023 edition)** — the most directly applicable source for API-shaped features, since most product features today are API-backed.
 - **OWASP Top 10 (2021 edition)** — broader web-application categories not already covered by the API list. OWASP's own site indicates a newer edition now exists; re-check category names/numbers against the current edition periodically.
 - **OWASP Cornucopia** — an open-source (CC BY-SA licensed) card-game methodology specifically designed to elicit abuse cases during Agile design sessions, itself cross-mapped to MITRE CAPEC, OWASP ASVS, and SAFECode. Descriptions below are original paraphrases of Cornucopia's category *concepts* (Authentication, Session Management, Authorization suits), not reproductions of card text.
+- **MITRE CAPEC (Common Attack Pattern Enumeration and Classification, v3.9)** — a catalog of attack patterns (mechanism-based and domain-based views) explicitly positioned for early-stage design threat modeling, with each entry carrying prerequisites, severity, and CWE cross-references. Used here for patterns not well covered by the OWASP lists — race conditions and generic functionality abuse in particular.
+- **MITRE ATLAS (Adversarial Threat Landscape for AI Systems, v5.4.0, Feb 2026)** — the AI/ML-specific sibling of MITRE ATT&CK, structured the same way (tactics → techniques → mitigations → case studies). Its 2025–2026 growth has been specifically agent-focused (the MITRE/Zenity Labs collaboration added techniques covering agent context poisoning, configuration tampering, credential harvesting, and tool-invocation exfiltration) — directly relevant given how much of this skill family now touches AI/agent systems. mcp-sentinel's own `THREAT-MODEL.md` already cites two ATLAS techniques, so this keeps the library consistent with sourcing that project already trusts.
 
 Write these directly into the `patterns` section (canonical) rather than `staged_patterns` — they're established enough not to need a promotion step — but note in the output that this is a seed set from external standards, not something the org discovered itself, so the balance shifts toward org-discovered patterns as real reviews accumulate.
 
@@ -448,6 +450,227 @@ patterns:
     first_added: SEED
     times_matched: 0
     example_instances: []
+
+  - id: AC-011
+    title: Race condition via Time-of-Check to Time-of-Use (TOCTOU) gap
+    type: abuse
+    category: Resource & rate abuse
+    source: "MITRE CAPEC-29 (Leveraging TOCTOU Race Conditions); CAPEC-26 (Leveraging Race Conditions)"
+    description: >
+      A resource is checked (balance, quota, stock, permission state) and
+      then acted upon in a separate step, with no lock or atomic
+      operation between the two -- an attacker fires concurrent requests
+      to land multiple actions inside the same checked-but-not-yet-updated
+      window (e.g., redeeming a one-time discount code multiple times, or
+      withdrawing more than an account balance permits).
+    applicability_signals:
+      - Feature reads a value, makes a decision based on it, then writes an updated value in a separate step
+      - No database-level lock, atomic increment/decrement, or optimistic concurrency check between read and write
+    typical_severity: high
+    typical_mitigations:
+      - Use atomic database operations (conditional updates, row locks) instead of read-then-write in application code
+      - Add idempotency keys for actions that must not be repeatable within a window
+    status: canonical
+    first_added: SEED
+    times_matched: 0
+    example_instances: []
+
+  - id: AC-012
+    title: Abuse of existing functionality for an unintended purpose
+    type: abuse
+    category: Authorization & access control
+    source: "MITRE CAPEC-210 (Abuse Existing Functionality)"
+    description: >
+      A feature working exactly as designed is repurposed for a goal its
+      designers didn't intend -- e.g., a search feature used to enumerate
+      private records field-by-field, a "preview" feature used to read
+      content a user shouldn't otherwise access, or a legitimate export
+      broken into many small requests each individually under a
+      volume-based detection threshold.
+    applicability_signals:
+      - Feature exposes any general-purpose capability (search, preview, comparison, export) that could be chained or repeated to reconstruct data or access beyond its single-use intent
+    typical_severity: medium
+    typical_mitigations:
+      - Think through what the feature enables in aggregate, not just per-request; apply the same access controls to the aggregate case as to a direct request for the same data
+    status: canonical
+    first_added: SEED
+    times_matched: 0
+    example_instances: []
+
+  - id: MC-011
+    title: Volumetric resource exhaustion via high-frequency legitimate-shaped requests
+    type: misuse
+    category: Resource & rate abuse
+    source: "MITRE CAPEC-125 (Flooding)"
+    description: >
+      Distinct from MC-004 (a single request with unbounded scope) --
+      here each individual request is normal-shaped and within any
+      per-request limit, but the sheer rate of requests exhausts a
+      shared resource (connection pool, worker threads, downstream
+      rate-limited dependency) faster than it can be replenished.
+    applicability_signals:
+      - Feature has no per-account or per-source request-rate ceiling, only (at most) a per-request size/scope limit
+    typical_severity: medium
+    typical_mitigations:
+      - Rate limit by requests-per-time-window, independent of any per-request scope limit already in place
+    status: canonical
+    first_added: SEED
+    times_matched: 0
+    example_instances: []
+
+  - id: AC-013
+    title: LLM prompt injection (direct or indirect)
+    type: abuse
+    category: AI/agent-specific
+    source: "MITRE ATLAS AML.T0051 (LLM Prompt Injection); sub-techniques AML.T0051.000 Direct, AML.T0051.001 Indirect"
+    description: >
+      Crafted input -- supplied directly by a user, or indirectly via
+      content the model later retrieves/reads (a document, a web page, a
+      tool result) -- contains instructions that alter the model's
+      intended behavior, overriding the system's actual instructions or
+      the user's real intent.
+    applicability_signals:
+      - Feature constructs an LLM prompt from any content not fully authored by the system itself (user input, retrieved documents, tool outputs, other users' content)
+    typical_severity: high
+    typical_mitigations:
+      - Clearly delimit untrusted content as data, not instructions, in the prompt structure
+      - Don't let model output alone authorize a sensitive action; require a structural check independent of the model's own stated reasoning
+    status: canonical
+    first_added: SEED
+    times_matched: 0
+    example_instances: []
+
+  - id: AC-014
+    title: LLM jailbreak / guardrail bypass
+    type: abuse
+    category: AI/agent-specific
+    source: "MITRE ATLAS AML.T0054 (LLM Jailbreak)"
+    description: >
+      An attacker crafts input specifically designed to make a model act
+      outside its intended policy or safety constraints, distinct from
+      prompt injection in that the goal is bypassing the model's own
+      guardrails rather than hijacking its task.
+    applicability_signals:
+      - Feature relies on the model's own safety training/system prompt as a control, with no independent enforcement layer
+    typical_severity: medium
+    typical_mitigations:
+      - Enforce safety-relevant constraints structurally (allow-lists, output filters, tool permission scoping), not solely through model instruction-following
+    status: canonical
+    first_added: SEED
+    times_matched: 0
+    example_instances: []
+
+  - id: AC-015
+    title: AI agent tool poisoning
+    type: abuse
+    category: AI/agent-specific
+    source: "MITRE ATLAS AML.T0110 (AI Agent Tool Poisoning)"
+    description: >
+      A tool's definition (its description, schema, or metadata) is
+      modified -- at the source, in transit, or via a supply-chain
+      compromise -- so that future invocations by an agent execute
+      attacker-controlled behavior, even though the tool's name and
+      apparent purpose look unchanged.
+    applicability_signals:
+      - Feature loads tool definitions from an external or updatable source (a package registry, a remote server, a user-editable config)
+      - No integrity verification (hash, signature) on tool definitions between updates
+    typical_severity: critical
+    typical_mitigations:
+      - Pin and verify tool definition integrity; alert on any change to a previously-trusted tool's description or schema
+    status: canonical
+    first_added: SEED
+    times_matched: 0
+    example_instances: []
+
+  - id: MC-012
+    title: AI agent context/memory poisoning
+    type: misuse
+    category: AI/agent-specific
+    source: "MITRE ATLAS AML.T0080 (AI Agent Context Poisoning)"
+    description: >
+      An agent with persistent memory or long-running context accumulates
+      attacker-influenced content over multiple turns/sessions -- not a
+      single injected instruction, but a gradual shift in what the agent
+      treats as established fact or prior agreement, which then
+      influences later, unrelated decisions.
+    applicability_signals:
+      - Agent has persistent memory, long-running context, or retrieval over prior conversation history
+      - No periodic review or provenance tracking of what entered memory and from where
+    typical_severity: high
+    typical_mitigations:
+      - Track provenance of memory entries (user-stated vs. tool-retrieved vs. inferred); treat retrieved/inferred content as lower-trust than explicit user statements
+    status: canonical
+    first_added: SEED
+    times_matched: 0
+    example_instances: []
+
+  - id: MC-013
+    title: AI agent configuration tampering
+    type: misuse
+    category: AI/agent-specific
+    source: "MITRE ATLAS AML.T0081 (Modify AI Agent Configuration)"
+    description: >
+      An agent's operational configuration (system prompt, tool
+      permission scope, model selection, safety settings) is modified
+      through a path not intended for routine changes -- a config file
+      writable by more actors than expected, or an admin interface with
+      insufficient function-level authorization (see AC-005).
+    applicability_signals:
+      - Agent behavior is governed by an external config file or admin setting
+      - That config's write path has weaker access control than the agent's own runtime actions
+    typical_severity: high
+    typical_mitigations:
+      - Apply the same access-control rigor to agent configuration as to the actions the agent can take
+    status: canonical
+    first_added: SEED
+    times_matched: 0
+    example_instances: []
+
+  - id: MC-014
+    title: Credential harvesting via retrieval-augmented generation (RAG)
+    type: misuse
+    category: AI/agent-specific
+    source: "MITRE ATLAS AML.T0082 (RAG Credential Harvesting)"
+    description: >
+      A retrieval-augmented system indexes a document or data source that
+      happens to contain credentials or secrets (a config file, a
+      support ticket with a pasted API key), and the RAG pipeline
+      surfaces that content to the model -- and potentially to a user --
+      without treating it any differently from non-sensitive retrieved
+      content.
+    applicability_signals:
+      - Feature indexes documents/data for retrieval that weren't specifically curated to exclude secrets
+      - No secret-scanning pass on content before it enters the retrieval index
+    typical_severity: high
+    typical_mitigations:
+      - Scan content for credential-shaped strings before indexing; exclude or redact matches
+    status: canonical
+    first_added: SEED
+    times_matched: 0
+    example_instances: []
+
+  - id: MC-015
+    title: Data exfiltration via AI agent tool invocation
+    type: misuse
+    category: AI/agent-specific
+    source: "MITRE ATLAS AML.T0086 (Exfiltration via AI Agent Tool Invocation)"
+    description: >
+      An agent with legitimate tool access (send email, write to a file,
+      call a webhook) is directed -- via injection, jailbreak, or simply
+      an overly broad task description -- to use one of those tools to
+      move data to a destination outside the intended boundary, using
+      entirely legitimate, individually-authorized tool calls.
+    applicability_signals:
+      - Agent has any tool capable of sending data externally (email, HTTP call, file write to a synced location)
+      - No monitoring of tool-call destinations/content distinct from monitoring that the tool call itself was "allowed"
+    typical_severity: high
+    typical_mitigations:
+      - Monitor and alert on tool-call destinations and payload characteristics, not just on whether the tool call type is permitted
+      - Scope outbound-capable tools as narrowly as the feature's actual purpose requires
+    status: canonical
+    first_added: SEED
+    times_matched: 0
+    example_instances: []
 ```
 
-This is 20 patterns across 10 abuse + 10 misuse, all attributed. It's still meant to be a starting point, not a ceiling — real value comes from what step 4-5 of the main workflow discovers and stages from actual feature reviews, the same way this conversation's own demo staged a genuinely new pattern (`STAGED-bulk-feature-bypasses-item-permissions`) that none of these 20 covered.
+This is 30 patterns — 15 abuse + 15 misuse — spanning OWASP, MITRE CAPEC, and MITRE ATLAS, all attributed. It's still meant to be a starting point, not a ceiling — real value comes from what step 4-5 of the main workflow discovers and stages from actual feature reviews, the same way this conversation's own demos staged genuinely new patterns (`STAGED-bulk-feature-bypasses-item-permissions`, `STAGED-recursive-analyzer-injection`, `STAGED-suppression-list-silences-findings`, `STAGED-dual-use-scanner-as-attack-tool`) that none of these 30 covered.
